@@ -1,0 +1,130 @@
+# Family Finance Manager: local development stack.
+#
+#   docker compose up --build
+#
+# Then open:
+#   http://localhost:3000        the web app (Next.js)
+#   http://localhost:8000/api/docs/  the API documentation (Swagger)
+#   http://localhost:8025        Mailpit: a fake inbox that catches every email
+#
+# Services:
+#   db        PostgreSQL 16 (creates ffm_owner + ffm_app users on first start)
+#   redis     cache + Celery job queue
+#   migrate   runs database migrations once as the OWNER user, then exits
+#   api       Django REST API, runs as the restricted ffm_app user
+#   worker    Celery worker (sends emails, later: reminders, exports)
+#   beat      Celery scheduler (later: daily bill reminders)
+#   mailpit   fake email server for development
+#   web       Next.js frontend
+
+x-backend: &backend
+  build:
+    context: ./backend
+    args:
+      INSTALL_DEV: "true"
+  env_file:
+    - path: .env
+      required: false
+  environment: &backend-env
+    DJANGO_SETTINGS_MODULE: config.settings.dev
+    DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,api
+    DB_HOST: db
+    DB_NAME: ${FFM_DB_NAME:-ffm}
+    DB_USER: ffm_app
+    DB_PASSWORD: ${FFM_APP_PASSWORD:-ffm_app_password}
+    DB_OWNER_USER: ffm_owner
+    DB_OWNER_PASSWORD: ${FFM_OWNER_PASSWORD:-ffm_owner_password}
+    REDIS_URL: redis://redis:6379/0
+    EMAIL_HOST: mailpit
+    EMAIL_PORT: "1025"
+  volumes:
+    - ./backend:/app
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      FFM_DB_NAME: ${FFM_DB_NAME:-ffm}
+      FFM_OWNER_PASSWORD: ${FFM_OWNER_PASSWORD:-ffm_owner_password}
+      FFM_APP_PASSWORD: ${FFM_APP_PASSWORD:-ffm_app_password}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ${FFM_DB_NAME:-ffm}"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025"
+
+  migrate:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      # Migrations run as the table owner; the API never does.
+      DB_USER: ffm_owner
+      DB_PASSWORD: ${FFM_OWNER_PASSWORD:-ffm_owner_password}
+    command: python manage.py migrate --noinput
+    restart: "no"
+
+  api:
+    <<: *backend
+    command: python manage.py runserver 0.0.0.0:8000
+    ports:
+      - "8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *backend
+    command: celery -A config worker --loglevel=info
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  beat:
+    <<: *backend
+    command: celery -A config beat --loglevel=info --schedule /tmp/celerybeat-schedule
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build: ./frontend
+    environment:
+      # Next.js forwards /api/* to Django, so the browser only ever talks to
+      # one address and the refresh cookie stays first-party.
+      API_PROXY_TARGET: http://api:8000
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
