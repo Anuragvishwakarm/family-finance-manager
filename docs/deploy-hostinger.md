@@ -229,3 +229,33 @@ about a minute while the new version starts.
 | backup | Daily database copy, 14 days kept. |
 
 Everything restarts by itself after a crash or a server reboot.
+
+---
+
+## Option B: a server that already runs Nginx and other websites
+
+Use this when ports 80/443 already belong to the server's own Nginx (for
+example next to other apps managed by PM2). Your other sites are not touched.
+
+* Family Finance listens only on `127.0.0.1:8090` (change with
+  `FFM_LOCAL_PORT` in `.env`). Its database, Redis and backend stay inside
+  Docker's private network and open no port on the server.
+* Start it with **both** files (use the same two `-f` in every command):
+
+  ```bash
+  docker compose -f docker-compose.prod.yml -f docker-compose.nginx.yml up -d --build
+  ```
+
+* Add the Nginx site and the HTTPS certificate:
+
+  ```bash
+  sudo cp infra/nginx/family-finance.conf /etc/nginx/sites-available/family-finance
+  sudo ln -s /etc/nginx/sites-available/family-finance /etc/nginx/sites-enabled/family-finance
+  sudo nginx -t && sudo systemctl reload nginx
+  sudo certbot --nginx -d finance.avtechworks.cloud
+  ```
+
+  Edit `server_name` in the file first if your domain is different.
+  Certbot renews the certificate by itself.
+* In `.env`, `DOMAIN` and `ACME_EMAIL` are still required but not used for
+  HTTPS (Nginx does it).

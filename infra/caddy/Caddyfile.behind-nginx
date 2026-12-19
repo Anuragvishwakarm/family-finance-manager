@@ -1,0 +1,32 @@
+# Caddy when the server's own Nginx does HTTPS (docker-compose.nginx.yml).
+# Plain HTTP inside the server only; Nginx in front adds the certificate.
+{
+	auto_https off
+	admin off
+	servers {
+		# Believe X-Forwarded-Proto/For sent by the host Nginx (it reaches
+		# us through Docker's private network).
+		trusted_proxies static private_ranges
+	}
+}
+
+:80 {
+	encode zstd gzip
+
+	handle /static/* {
+		root * /srv
+		file_server
+	}
+	handle /admin* {
+		reverse_proxy api:8000
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+
+	header -Server
+	log {
+		output stdout
+		format console
+	}
+}

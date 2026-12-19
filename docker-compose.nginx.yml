@@ -1,0 +1,18 @@
+# Use this ONLY on a server that already runs Nginx on ports 80/443
+# (for example next to other websites). Nginx keeps the HTTPS certificate;
+# Family Finance listens privately on 127.0.0.1:8090 and Nginx passes
+# visitors to it. Start with BOTH files:
+#
+#   docker compose -f docker-compose.prod.yml -f docker-compose.nginx.yml up -d --build
+#
+# Nothing here is reachable from the internet directly: only Nginx is.
+name: family-finance
+
+services:
+  caddy:
+    # Replaces the public 80/443 ports of docker-compose.prod.yml.
+    ports: !override
+      - "127.0.0.1:${FFM_LOCAL_PORT:-8090}:80"
+    volumes: !override
+      - ./infra/caddy/Caddyfile.behind-nginx:/etc/caddy/Caddyfile:ro
+      - static:/srv/static:ro
