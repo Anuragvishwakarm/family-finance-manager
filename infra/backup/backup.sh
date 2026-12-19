@@ -2,6 +2,8 @@
 # Daily database backup: one compressed file per day in /backups, kept 14 days.
 # Runs inside the "backup" service (see docker-compose.prod.yml).
 set -eu
+# A failed pg_dump must count as a failure even though gzip succeeds.
+set -o pipefail
 KEEP_DAYS="${BACKUP_KEEP_DAYS:-14}"
 while true; do
   STAMP="$(date +%Y-%m-%d_%H%M)"

@@ -17,7 +17,10 @@
 		root * /srv
 		file_server
 	}
-	handle /admin* {
+	# Only /admin and /admin/... (Django admin). /admin-console is the
+	# Super Admin page of the website, so it must go to Next.js.
+	@djangoadmin path /admin /admin/*
+	handle @djangoadmin {
 		reverse_proxy api:8000
 	}
 	handle {
