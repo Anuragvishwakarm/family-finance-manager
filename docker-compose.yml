@@ -12,8 +12,8 @@
 #   redis     cache + Celery job queue
 #   migrate   runs database migrations once as the OWNER user, then exits
 #   api       Django REST API, runs as the restricted ffm_app user
-#   worker    Celery worker (sends emails, later: reminders, exports)
-#   beat      Celery scheduler (later: daily bill reminders)
+#   worker    Celery worker (sends emails, reminders, large exports)
+#   beat      Celery scheduler (nightly reminders job at 00:30 IST)
 #   mailpit   fake email server for development
 #   web       Next.js frontend
 

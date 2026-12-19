@@ -213,3 +213,31 @@ def test_every_api_view_uses_tenant_context_mixin():
         and view_class.__module__.startswith("apps.")
     ]
     assert missing == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_tc_iso_05_same_connection_household_a_then_b(
+    api, alice, bob, alice_household, bob_household
+):
+    """Two requests on one reused connection: the second sees only its own household."""
+    from apps.households.services import add_member
+
+    add_member(household=bob_household, user=alice, role_code="viewer")
+    login(api, alice)
+    first = api.get(url(alice_household, "/members")).data["results"]
+    second = api.get(url(bob_household, "/members")).data["results"]
+    assert {m["email"] for m in first} == {"alice@example.com"}
+    assert {m["email"] for m in second} == {"bob@example.com", "alice@example.com"}
+    roles_a = api.get(url(alice_household, "/roles")).data
+    roles_b = api.get(url(bob_household, "/roles")).data
+    assert not {r["id"] for r in roles_a} & {r["id"] for r in roles_b}
+
+
+@db
+def test_invitation_and_people_tables_have_forced_rls():
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT relname FROM pg_class WHERE relrowsecurity AND relforcerowsecurity "
+            "AND relname IN ('invitations', 'family_people', 'audit_logs')"
+        )
+        assert len(cursor.fetchall()) == 3

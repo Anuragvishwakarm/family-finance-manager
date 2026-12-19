@@ -7,6 +7,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# DejaVu font so PDF exports can print the ₹ sign.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends fonts-dejavu-core \
+ && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt requirements-dev.txt ./
 ARG INSTALL_DEV=false
 RUN pip install -r requirements.txt \
@@ -14,7 +19,8 @@ RUN pip install -r requirements.txt \
 
 COPY . .
 
-RUN useradd --create-home appuser && chown -R appuser /app
+# staticfiles: where collectstatic puts the admin's CSS/JS (served by Caddy in production).
+RUN useradd --create-home appuser && mkdir -p /app/staticfiles && chown -R appuser /app
 USER appuser
 
 EXPOSE 8000

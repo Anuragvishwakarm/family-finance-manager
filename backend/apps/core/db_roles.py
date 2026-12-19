@@ -34,3 +34,11 @@ def grant_app_role(sender, using="default", **kwargs):
             f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {quoted}"
         )
         cursor.execute(f"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {quoted}")
+        # Audit tables are append-only for the app: no UPDATE, no DELETE.
+        for table in getattr(settings, "APPEND_ONLY_TABLES", []):
+            cursor.execute("SELECT to_regclass(%s)", [table])
+            if cursor.fetchone()[0] is not None:
+                cursor.execute(
+                    f"REVOKE UPDATE, DELETE, TRUNCATE ON {connection.ops.quote_name(table)} "
+                    f"FROM {quoted}"
+                )

@@ -19,7 +19,10 @@ COOKIE = "ffm_refresh"
 
 
 def register(api, email="neha@example.com", password="Saving-For-Goa-26", name="Neha Gupta"):
-    return api.post(REGISTER, {"email": email, "password": password, "full_name": name})
+    return api.post(
+        REGISTER,
+        {"email": email, "password": password, "full_name": name, "accept_privacy": True},
+    )
 
 
 # --- Registration ---------------------------------------------------------

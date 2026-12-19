@@ -32,6 +32,7 @@ from rest_framework_simplejwt.state import token_backend
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.audit import services as audit
 from apps.core.views import TenantAPIView, TenantContextMixin
 
 from . import lockout
@@ -90,6 +91,7 @@ class RegisterView(PublicView):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
+        audit.record("user.registered", request=request, actor=user, entity=user)
         # Queue the email only after the user row is safely committed.
         transaction.on_commit(lambda: send_verification_email.delay(str(user.pk)))
         return Response(UserSerializer(user).data, status=status.HTTP_201_CREATED)
@@ -109,6 +111,7 @@ class VerifyEmailView(PublicView):
         user.is_email_verified = True
         user.email_verified_at = timezone.now()
         user.save(update_fields=["is_email_verified", "email_verified_at", "updated_at"])
+        audit.record("user.email_verified", request=request, actor=user, entity=user)
         return Response(UserSerializer(user).data)
 
 
@@ -141,15 +144,45 @@ class LoginView(PublicView):
             raise LoginLocked(wait=settings.LOGIN_LOCKOUT_WINDOW_SECONDS)
 
         user = authenticate(request, email=email, password=serializer.validated_data["password"])
+        restored = False
+        if user is not None and user.status == User.Status.DELETION_PENDING:
+            # Logging in during the 30 days cancels "delete my account".
+            from apps.privacy.services import cancel_account_deletion
+
+            cancel_account_deletion(user, request)
+            restored = True
         if user is None or user.status != User.Status.ACTIVE:
             lockout.record_failure(email, ip)
-            raise NotAuthenticated("Email or password is incorrect.")
+            known = User.objects.filter(email=email).first()
+            audit.record(
+                "user.login_failed",
+                request=request,
+                actor=known,
+                entity_type="user",
+                entity_id=str(known.pk) if known else "",
+                changes={"email": email},
+            )
+            # Returned, not raised, so the audit entry above is saved.
+            return Response(
+                {
+                    "error": {
+                        "code": "invalid_credentials",
+                        "message": "Email or password is incorrect.",
+                    }
+                },
+                status=status.HTTP_401_UNAUTHORIZED,
+                headers={"WWW-Authenticate": 'Bearer realm="api"'},
+            )
 
         lockout.reset(email, ip)
         refresh, access = issue_session(user)
         user.last_login = timezone.now()
         user.save(update_fields=["last_login"])
-        response = Response({"access": access, "user": UserSerializer(user).data})
+        audit.record("user.login", request=request, actor=user, entity=user)
+        body = {"access": access, "user": UserSerializer(user).data}
+        if restored:
+            body["deletion_cancelled"] = True
+        response = Response(body)
         set_refresh_cookie(response, refresh)
         return response
 
@@ -263,6 +296,7 @@ class ResetPasswordView(PublicView):
         user.set_password(data["new_password"])
         user.save(update_fields=["password", "updated_at"])
         revoke_all_sessions(user)  # a password reset logs out every device
+        audit.record("user.password_reset", request=request, actor=user, entity=user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -287,6 +321,7 @@ class ChangePasswordView(TenantAPIView):
         user.save(update_fields=["password", "updated_at"])
         # Log out every other device, then give this device a fresh session.
         revoke_all_sessions(user)
+        audit.record("user.password_changed", request=request, entity=user)
         refresh, access = issue_session(user)
         response = Response({"access": access, "user": UserSerializer(user).data})
         set_refresh_cookie(response, refresh)

@@ -44,7 +44,10 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: ruff check . && ruff format --check .
       - run: python manage.py makemigrations --check --dry-run --settings=config.settings.test
-      - run: python -m pytest --create-db
+      - name: Tests with coverage (fails under 95%)
+        run: python -m pytest --create-db --cov=apps --cov-report=term-missing:skip-covered --cov-fail-under=95
+      - name: API schema is valid
+        run: python manage.py spectacular --validate --fail-on-warn --file /tmp/schema.yml --settings=config.settings.test
 
   frontend:
     runs-on: ubuntu-latest
@@ -62,3 +65,23 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
+
+  security:
+    # Phase 14: known-vulnerable packages and risky code patterns.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pip install pip-audit bandit
+      - name: Python packages with known vulnerabilities
+        run: pip-audit -r backend/requirements.txt
+      - name: Python code scan (high severity fails)
+        run: bandit -q -r backend/apps backend/config -x '*/tests/*,*/migrations/*' -lll
+      - name: JavaScript packages with known vulnerabilities
+        working-directory: frontend
+        run: npm ci && npm audit --audit-level=high

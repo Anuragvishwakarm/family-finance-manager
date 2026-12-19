@@ -28,6 +28,7 @@ MAILERS = {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend
 CELERY_TASK_ALWAYS_EAGER = True
 CELERY_TASK_EAGER_PROPAGATES = True
 REFRESH_COOKIE_SECURE = False
+FEATURE_ACCOUNTS = True  # module tests run with it on; test_modules.py turns it off
 
 # Throttles are tested on purpose in their own test; keep them generous here.
 REST_FRAMEWORK = {
@@ -38,5 +39,7 @@ REST_FRAMEWORK = {
         "register": "10000/min",
         "password_reset": "10000/min",
         "resend_verification": "10000/min",
+        "invitation": "10000/min",
+        "assistant": "10000/min",
     },
 }

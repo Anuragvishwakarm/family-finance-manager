@@ -13,13 +13,12 @@ import { FormAlert, FormField } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/select";
+import { AuthShell } from "@/components/auth-shell";
 import { householdApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { applyApiErrors } from "@/lib/form-errors";
 import { householdSchema, type HouseholdInput } from "@/lib/schemas";
-
-const selectClass =
-  "h-11 w-full rounded-md border border-input bg-card px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30";
 
 export default function OnboardingPage() {
   const router = useRouter();
@@ -45,43 +44,41 @@ export default function OnboardingPage() {
 
   if (user && !user.is_email_verified) {
     return (
-      <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-5 py-10">
-        <h1 className="text-2xl font-bold">Verify your email first</h1>
-        <p className="text-muted-foreground">Open the link we emailed you, then come back here.</p>
-        <Button asChild variant="outline">
+      <AuthShell title="Verify your email first" subtitle="Open the link we emailed you, then come back here.">
+        <Button asChild variant="outline" size="lg">
           <Link href={`/check-email?email=${encodeURIComponent(user.email)}`}>Resend the link</Link>
         </Button>
-      </main>
+      </AuthShell>
     );
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-5 py-8">
-      <div className="flex gap-1.5" aria-label="Step 3 of 3">
-        {[1, 2, 3].map((step) => (
-          <span key={step} className="h-1.5 flex-1 rounded-full bg-primary" />
-        ))}
-      </div>
-      <div className="flex items-center gap-2 text-sm font-semibold text-success">
-        <Check className="size-4" aria-hidden /> Email verified
-      </div>
-      <div>
-        <h1 className="text-[28px] font-bold leading-tight">Create your household</h1>
-        <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">
-          A private space for your family&apos;s money. Only people you invite can see it.
-        </p>
-      </div>
-
+    <AuthShell
+      title="Create your household"
+      subtitle="A private space for your family's money. Only people you invite can see it."
+      icon={
+        <div className="flex flex-col gap-3">
+          <div className="flex gap-1.5" role="img" aria-label="Step 3 of 3">
+            {[1, 2, 3].map((step) => (
+              <span key={step} className="h-1.5 flex-1 rounded-full bg-primary" />
+            ))}
+          </div>
+          <div className="flex items-center gap-2 text-sm font-semibold text-success">
+            <Check className="size-4" aria-hidden /> Email verified
+          </div>
+        </div>
+      }
+    >
       <form onSubmit={onSubmit} className="flex flex-col gap-5" noValidate>
-        <Card className="flex flex-col gap-4 p-5">
+        <Card className="flex flex-col gap-4 p-5 sm:p-6">
           <FormAlert message={formError} />
           <FormField id="name" label="Household name" error={errors.name?.message}>
             <Input id="name" placeholder="Sharma Family" aria-invalid={!!errors.name} {...form.register("name")} />
           </FormField>
           <FormField id="timezone" label="Time zone" error={errors.timezone?.message}>
-            <select id="timezone" className={selectClass} {...form.register("timezone")}>
+            <NativeSelect id="timezone" {...form.register("timezone")}>
               <option value="Asia/Kolkata">India (Asia/Kolkata)</option>
-            </select>
+            </NativeSelect>
           </FormField>
           <FormField
             id="fy_start_month"
@@ -89,16 +86,12 @@ export default function OnboardingPage() {
             hint="Used for yearly reports and budgets."
             error={errors.fy_start_month?.message}
           >
-            <select
-              id="fy_start_month"
-              className={selectClass}
-              {...form.register("fy_start_month", { valueAsNumber: true })}
-            >
+            <NativeSelect id="fy_start_month" {...form.register("fy_start_month", { valueAsNumber: true })}>
               <option value={4}>April (Indian FY)</option>
               <option value={1}>January</option>
-            </select>
+            </NativeSelect>
           </FormField>
-          <div className="flex items-center justify-between rounded-md bg-muted p-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted p-3 text-sm">
             <span className="text-muted-foreground">Currency</span>
             <span className="font-semibold">₹ Indian Rupee</span>
           </div>
@@ -106,9 +99,9 @@ export default function OnboardingPage() {
 
         <Card className="flex flex-col gap-2 p-4">
           <div className="text-sm font-semibold">We&apos;ll set up for you</div>
-          <ul className="text-[13px] leading-relaxed text-muted-foreground">
+          <ul className="list-disc pl-5 text-[13px] leading-relaxed text-muted-foreground">
             <li>Three roles: Household Admin (you), Family Member and Viewer</li>
-            <li>Indian expense categories and payment methods (coming in the next phase)</li>
+            <li>Indian income and expense categories, and payment methods such as UPI, cash and cards</li>
           </ul>
         </Card>
 
@@ -116,6 +109,6 @@ export default function OnboardingPage() {
           {isSubmitting ? "Creating…" : "Create household"}
         </Button>
       </form>
-    </main>
+    </AuthShell>
   );
 }

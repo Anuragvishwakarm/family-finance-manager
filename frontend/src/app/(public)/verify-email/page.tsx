@@ -7,7 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef } from "react";
 
 import { AuthShell } from "@/components/auth-shell";
-import { FullPageSpinner } from "@/components/full-page-spinner";
+import { FullPageSpinner } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { ApiError, authApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -36,9 +36,12 @@ function VerifyEmail() {
         ? (Object.values(verify.error.fields).flat()[0] ?? verify.error.message)
         : "This link is not valid.";
     return (
-      <AuthShell title="We couldn't verify your email" subtitle={String(message)}>
-        <CircleX className="size-10 text-destructive" aria-hidden />
-        <Button asChild variant="outline">
+      <AuthShell
+        title="We couldn't verify your email"
+        subtitle={String(message)}
+        icon={<CircleX className="size-10 text-destructive" aria-hidden />}
+      >
+        <Button asChild variant="outline" size="lg">
           <Link href="/login">Go to log in</Link>
         </Button>
       </AuthShell>
@@ -47,8 +50,11 @@ function VerifyEmail() {
 
   if (verify.isSuccess) {
     return (
-      <AuthShell title="Email verified" subtitle="Thank you. Next, create your household.">
-        <CircleCheck className="size-10 text-success" aria-hidden />
+      <AuthShell
+        title="Email verified"
+        subtitle="Thank you. Next, create your household."
+        icon={<CircleCheck className="size-10 text-success" aria-hidden />}
+      >
         <Button asChild size="lg">
           <Link href={user ? "/onboarding" : "/login"}>{user ? "Create household" : "Log in to continue"}</Link>
         </Button>

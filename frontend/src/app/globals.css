@@ -2,13 +2,16 @@
 @import "tw-animate-css";
 
 /*
- * Design tokens (colours, radius, fonts) from the approved wireframes:
- * teal primary #0F766E, light grey page #F6F7F9, white cards with 14px corners,
- * Inter for text and Space Grotesk for headings and big numbers.
- * Components from shadcn/ui read these variables.
+ * DESIGN TOKENS
+ * -------------
+ * One place for every colour, size, shadow and breakpoint in the app.
+ * The look comes from the approved wireframes: teal primary #0F766E,
+ * light grey page #F6F7F9, white cards, Inter for text and Space Grotesk
+ * for headings and big numbers. Components read these variables, so a
+ * change here updates every screen.
  */
 :root {
-  --radius: 0.875rem;
+  /* Colours */
   --background: #f6f7f9;
   --foreground: #111827;
   --card: #ffffff;
@@ -16,22 +19,62 @@
   --popover: #ffffff;
   --popover-foreground: #111827;
   --primary: #0f766e;
+  --primary-hover: #115e59;
   --primary-foreground: #ffffff;
   --secondary: #ccfbf1;
   --secondary-foreground: #115e59;
   --muted: #f3f4f6;
   --muted-foreground: #4b5563;
+  --subtle-foreground: #6b7280;
   --accent: #f0fdfa;
   --accent-foreground: #115e59;
   --destructive: #b91c1c;
+  --destructive-soft: #fef2f2;
   --success: #047857;
+  --success-soft: #ecfdf5;
   --warning: #b45309;
+  --warning-soft: #fffbeb;
+  --info: #0369a1;
+  --info-soft: #f0f9ff;
   --border: #e5e7eb;
   --input: #d1d5db;
   --ring: #0f766e;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #374151;
+
+  /* Shape */
+  --radius: 0.875rem;
+
+  /* Layout: fluid gutters and widths, so nothing is a fixed pixel width */
+  --gutter: clamp(1rem, 0.6rem + 1.6vw, 2.5rem);
+  --section-gap: clamp(1rem, 0.75rem + 0.8vw, 1.75rem);
+  --sidebar-width: 16rem;
+  --sidebar-width-collapsed: 4.75rem;
+  --topbar-height: 4rem;
+  --content-max: 100rem; /* 1600px: stops lines stretching on ultra-wide screens */
+  --reading-max: 48rem; /* forms and settings read best at about 70 characters */
 }
 
 @theme inline {
+  /*
+   * Breakpoints match the device ranges in the brief.
+   *   (base)  320–375  small phones
+   *   xs      376      standard phones
+   *   sm      431      large phones
+   *   md      768      tablets
+   *   lg     1024      laptops (sidebar appears)
+   *   xl     1440      desktops
+   *   2xl    1920      large desktops
+   *   3xl    2560      ultra-wide
+   */
+  --breakpoint-xs: 23.5rem;
+  --breakpoint-sm: 26.9375rem;
+  --breakpoint-md: 48rem;
+  --breakpoint-lg: 64rem;
+  --breakpoint-xl: 90rem;
+  --breakpoint-2xl: 120rem;
+  --breakpoint-3xl: 160rem;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -39,37 +82,101 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
   --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+
   --radius-sm: calc(var(--radius) - 6px);
   --radius-md: calc(var(--radius) - 4px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+
+  --shadow-card: 0 1px 2px rgb(17 24 39 / 0.04), 0 1px 3px rgb(17 24 39 / 0.06);
+  --shadow-raised: 0 4px 12px -2px rgb(17 24 39 / 0.08), 0 2px 4px -2px rgb(17 24 39 / 0.05);
+  --shadow-overlay: 0 24px 48px -12px rgb(17 24 39 / 0.25);
+
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-heading: var(--font-space-grotesk), var(--font-inter), ui-sans-serif, sans-serif;
+
+  /* Fluid type: grows smoothly between phone and desktop */
+  --text-display: clamp(1.625rem, 1.3rem + 1.2vw, 2.25rem);
+  --text-display--line-height: 1.15;
+  --text-title: clamp(1.375rem, 1.15rem + 0.9vw, 1.875rem);
+  --text-title--line-height: 1.2;
+  --text-stat: clamp(1.5rem, 1.25rem + 0.8vw, 2rem);
+  --text-stat--line-height: 1.1;
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
   body {
     @apply bg-background text-foreground font-sans;
+    overflow-x: clip; /* safety net: never a sideways scroll on the page */
   }
   h1,
   h2,
   h3 {
     font-family: var(--font-heading);
+    text-wrap: balance;
   }
+  :focus-visible {
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* A grid that fits as many columns as there is room for: add [--min:16rem] to tune. */
+@utility grid-auto-fit {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--min, 16rem)), 1fr));
+}
+
+/* Same, but keeps empty tracks so a lone card does not stretch full width. */
+@utility grid-auto-fill {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--min, 16rem)), 1fr));
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Room for the iPhone home bar and notch */
+@utility pb-safe {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }

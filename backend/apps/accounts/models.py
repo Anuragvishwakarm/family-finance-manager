@@ -47,6 +47,7 @@ class User(UUIDModel, AbstractBaseUser, PermissionsMixin):
         ACTIVE = "ACTIVE", "Active"
         SUSPENDED = "SUSPENDED", "Suspended"
         DELETION_PENDING = "DELETION_PENDING", "Deletion pending"
+        DELETED = "DELETED", "Deleted"
 
     email = models.EmailField(max_length=254, unique=True)
     full_name = models.CharField(max_length=150)
@@ -55,9 +56,19 @@ class User(UUIDModel, AbstractBaseUser, PermissionsMixin):
     email_verified_at = models.DateTimeField(null=True, blank=True)
     # Super Admin is a platform flag, never a household role (design part 3).
     is_platform_admin = models.BooleanField(default=False)
+    # Two-factor login for the Super Admin console (design 2.17): an
+    # authenticator-app secret (TOTP). Unused for ordinary members.
+    totp_secret = models.CharField(max_length=64, blank=True)
+    totp_enabled = models.BooleanField(default=False)
     is_staff = models.BooleanField(default=False)  # may open the Django admin
     is_active = models.BooleanField(default=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
+    # India's DPDP Act 2023: which privacy notice the person agreed to, and when.
+    privacy_accepted_at = models.DateTimeField(null=True, blank=True)
+    privacy_version = models.CharField(max_length=20, blank=True)
+    # "Delete my account": the account is erased 30 days after this, unless the
+    # person logs in again first.
+    deletion_requested_at = models.DateTimeField(null=True, blank=True)
     date_joined = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -72,7 +83,9 @@ class User(UUIDModel, AbstractBaseUser, PermissionsMixin):
         constraints = [
             models.UniqueConstraint(Lower("email"), name="users_email_ci_unique"),
             models.CheckConstraint(
-                condition=models.Q(status__in=["ACTIVE", "SUSPENDED", "DELETION_PENDING"]),
+                condition=models.Q(
+                    status__in=["ACTIVE", "SUSPENDED", "DELETION_PENDING", "DELETED"]
+                ),
                 name="users_status_valid",
             ),
         ]

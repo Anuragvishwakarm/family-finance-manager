@@ -14,6 +14,8 @@ on PostgreSQL Row-Level Security for this household (lock 2). Views also filter
 by household in Python (lock 1, see HouseholdScopedMixin.get_queryset).
 """
 
+import logging
+
 from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.permissions import SAFE_METHODS, BasePermission, IsAuthenticated
 
@@ -22,6 +24,8 @@ from apps.core.tenancy import set_household_context
 from apps.core.views import TenantContextMixin
 
 from .models import HouseholdMember
+
+logger = logging.getLogger("ffm.security")
 
 
 class HouseholdNotFound(NotFound):
@@ -53,19 +57,78 @@ class HouseholdAccess(BasePermission):
             .first()
         )
         if member is None:
+            member = self._support_membership(request, household_id)
+        if member is None:
+            # Logged (not written to audit_logs): this request is rolled back.
+            logger.warning(
+                "household_access_denied user=%s household=%s path=%s ip=%s",
+                request.user.pk,
+                household_id,
+                request.path,
+                request.META.get("REMOTE_ADDR"),
+            )
             raise HouseholdNotFound()
 
         set_household_context(member.household_id)
         request.household = member.household
         request.membership = member
 
-        if member.household.is_read_only and request.method not in SAFE_METHODS:
+        if (
+            member.household.is_read_only
+            and request.method not in SAFE_METHODS
+            and not getattr(view, "allowed_when_read_only", False)
+        ):
             raise HouseholdReadOnly()
+
+        if getattr(member, "is_support", False):
+            if request.method not in SAFE_METHODS:
+                raise SupportReadOnly()
+            _log_support_view(request, member)
 
         required = view.get_required_permission(request)
         if required and not member.has_perm(required):
             raise MissingPermission()
         return True
+
+    @staticmethod
+    def _support_membership(request, household_id):
+        """A Super Admin (with 2FA) holding an approved, unexpired grant (design C1)."""
+        from apps.platform.permissions import has_admin_session
+        from apps.platform.support import SupportMembership, active_grant
+
+        if not household_id or not has_admin_session(request):
+            return None
+        set_household_context(household_id)
+        grant = active_grant(household_id, request.user)
+        if grant is None:
+            set_household_context(None)
+            return None
+        return SupportMembership(grant.household, request.user, grant)
+
+
+class SupportReadOnly(PermissionDenied):
+    default_detail = "Support access is read-only."
+    default_code = "support_read_only"
+
+
+def _log_support_view(request, member) -> None:
+    """Every page a support person opens shows in the household's activity log."""
+    from django.db.models import F
+
+    from apps.audit import services as audit
+    from apps.audit.models import AuditLog
+    from apps.platform.models import SupportAccessGrant
+
+    SupportAccessGrant.objects.filter(pk=member.grant.pk).update(views=F("views") + 1)
+    audit.record(
+        "support.viewed",
+        request=request,
+        household_id=member.household_id,
+        entity_type="support_access_grant",
+        entity_id=str(member.grant.pk),
+        changes={"path": request.path[:200]},
+        actor_type=AuditLog.ActorType.PLATFORM_ADMIN,
+    )
 
 
 class HouseholdScopedMixin(TenantContextMixin):
@@ -79,6 +142,16 @@ class HouseholdScopedMixin(TenantContextMixin):
 
     permission_classes = [IsAuthenticated, IsEmailVerified, HouseholdAccess]
     required_permissions: dict[str, str] = {}
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        # A method with no permission entry does not exist at all (405), e.g. the
+        # PUT that DRF's generic update views add although we only use PATCH.
+        self.http_method_names = [
+            m
+            for m in self.http_method_names
+            if m in ("options", "head") or m.upper() in self.required_permissions
+        ]
 
     def get_required_permission(self, request) -> str | None:
         method = "GET" if request.method in ("HEAD", "OPTIONS") else request.method

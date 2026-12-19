@@ -1,0 +1,37 @@
+# Caddy: the front door. It gets a free HTTPS certificate from Let's Encrypt
+# for your domain automatically and renews it by itself.
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Django admin and its CSS/JS.
+	handle /static/* {
+		root * /srv
+		file_server
+	}
+	handle /admin* {
+		reverse_proxy api:8000
+	}
+
+	# Everything else (the website and /api) goes to Next.js.
+	handle {
+		reverse_proxy web:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	log {
+		output stdout
+		format console
+	}
+}
+
+# Typing www.yourdomain also works.
+www.{$DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
+}

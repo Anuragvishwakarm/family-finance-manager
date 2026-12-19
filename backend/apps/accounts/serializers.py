@@ -7,14 +7,32 @@ from .models import User, normalize_email
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ["id", "email", "full_name", "phone", "is_email_verified", "date_joined"]
-        read_only_fields = ["id", "email", "is_email_verified", "date_joined"]
+        fields = [
+            "id",
+            "email",
+            "full_name",
+            "phone",
+            "is_email_verified",
+            "is_platform_admin",
+            "date_joined",
+        ]
+        read_only_fields = ["id", "email", "is_email_verified", "is_platform_admin", "date_joined"]
 
 
 class RegisterSerializer(serializers.Serializer):
     email = serializers.EmailField(max_length=254)
     full_name = serializers.CharField(max_length=150)
     password = serializers.CharField(write_only=True, trim_whitespace=False)
+    # DPDP Act 2023: clear, recorded agreement to the privacy notice.
+    accept_privacy = serializers.BooleanField(write_only=True)
+
+    def validate_accept_privacy(self, value):
+        if value is not True:
+            raise serializers.ValidationError(
+                "Please read and accept the privacy notice to create an account.",
+                code="consent_required",
+            )
+        return value
 
     def validate_email(self, value):
         email = normalize_email(value)
@@ -34,7 +52,15 @@ class RegisterSerializer(serializers.Serializer):
         return attrs
 
     def create(self, validated_data):
-        return User.objects.create_user(**validated_data)
+        from django.conf import settings
+        from django.utils import timezone
+
+        validated_data.pop("accept_privacy")
+        return User.objects.create_user(
+            **validated_data,
+            privacy_accepted_at=timezone.now(),
+            privacy_version=settings.PRIVACY_NOTICE_VERSION,
+        )
 
 
 class LoginSerializer(serializers.Serializer):

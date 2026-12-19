@@ -41,3 +41,19 @@ def enable_rls(table: str, using: str, with_check: str | None = None) -> migrati
 def household_rls(table: str) -> migrations.RunSQL:
     """The standard policy: a row is visible only inside its own household."""
     return enable_rls(table, f"household_id = {CURRENT_HOUSEHOLD}")
+
+
+def owner_read(table: str) -> migrations.RunSQL:
+    """
+    Let the table OWNER (never the app's user) read every row. Only the
+    SECURITY DEFINER functions of the Super Admin console and the nightly job
+    run as the owner, and they return counts and metadata, never money.
+    """
+    owner = (
+        "current_user = (SELECT pg_get_userbyid(c.relowner) FROM pg_class c "
+        f"WHERE c.oid = '{table}'::regclass)"  # nosec B608 - migration-time constant
+    )
+    return migrations.RunSQL(
+        sql=f'CREATE POLICY owner_read ON "{table}" FOR SELECT USING ({owner})',
+        reverse_sql=f'DROP POLICY IF EXISTS owner_read ON "{table}"',
+    )

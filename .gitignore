@@ -23,3 +23,8 @@ next-env.d.ts
 .idea/
 .vscode/
 celerybeat-schedule*
+dump.rdb
+
+# test coverage data
+.coverage
+htmlcov/

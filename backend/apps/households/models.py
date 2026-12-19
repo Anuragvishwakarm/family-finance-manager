@@ -40,6 +40,13 @@ class Household(UUIDModel, TimeStampedModel):
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, related_name="+"
     )
+    # Deletion (DPDP): the household is erased 30 days after the request unless
+    # an Admin cancels. "source" is "admin" (Settings) or "account" (the only
+    # member deleted their account). The status before is restored on cancel.
+    deletion_requested_at = models.DateTimeField(null=True, blank=True)
+    deletion_requested_by = models.UUIDField(null=True, blank=True)
+    deletion_source = models.CharField(max_length=10, blank=True)
+    status_before_deletion = models.CharField(max_length=20, blank=True)
 
     class Meta:
         db_table = "households"
@@ -125,6 +132,7 @@ class HouseholdMember(HouseholdOwnedModel):
             models.UniqueConstraint(
                 fields=["household", "user"], name="members_household_user_uniq"
             ),
+            models.UniqueConstraint(fields=["id", "household"], name="members_id_household_uniq"),
             models.CheckConstraint(
                 condition=models.Q(status__in=["ACTIVE", "REMOVED"]), name="members_status_valid"
             ),
@@ -147,7 +155,9 @@ class HouseholdMember(HouseholdOwnedModel):
             ):
                 (codes.add if allowed else codes.discard)(code)
             self._permission_codes = frozenset(codes)
-        return self._permission_codes
+        from apps.core.modules import hidden_permissions
+
+        return self._permission_codes - hidden_permissions()
 
     def has_perm(self, code: str) -> bool:
         return code in self.permission_codes()
@@ -175,7 +185,8 @@ class HouseholdSettings(models.Model):
         models.PositiveSmallIntegerField(), default=default_budget_thresholds
     )
     reminder_days_before = models.PositiveSmallIntegerField(default=3)
-    email_amounts_enabled = models.BooleanField(default=True)
+    # Emails show amounts only if the household allows it (design 2.15: off by default).
+    email_amounts_enabled = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -183,3 +194,83 @@ class HouseholdSettings(models.Model):
 
     def __str__(self):
         return f"Settings for {self.household_id}"
+
+
+class Invitation(HouseholdOwnedModel):
+    """
+    An email invitation to join a household (design workflow W2).
+
+    The link the invitee receives is "<household id>.<secret>". Only a hash of
+    the secret is stored, so a database leak does not expose working links.
+    The household id in front lets us switch to the right household (RLS)
+    before looking the invitation up.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        ACCEPTED = "ACCEPTED", "Accepted"
+        REVOKED = "REVOKED", "Revoked"
+        EXPIRED = "EXPIRED", "Expired"
+
+    email = models.EmailField(max_length=254)
+    role = models.ForeignKey(Role, on_delete=models.PROTECT, related_name="invitations")
+    token_hash = models.CharField(max_length=64, unique=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    invited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    expires_at = models.DateTimeField()
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    accepted_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+
+    class Meta:
+        db_table = "invitations"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["household", "email"],
+                condition=models.Q(status="PENDING"),
+                name="invitations_one_pending_per_email",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=["PENDING", "ACCEPTED", "REVOKED", "EXPIRED"]),
+                name="invitations_status_valid",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Invitation for {self.email}"
+
+
+class FamilyPerson(HouseholdOwnedModel):
+    """
+    A family member who may never log in (design M1): grandparents, a son in
+    another city. Used later for "Paid by", "Received by" and family support.
+    """
+
+    name = models.CharField(max_length=120)
+    relationship = models.CharField(max_length=60, blank=True)
+    city = models.CharField(max_length=80, blank=True)
+    phone = models.CharField(max_length=20, blank=True)
+    member = models.ForeignKey(
+        HouseholdMember,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="people",
+    )
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "family_people"
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["household", "name"], name="people_household_name_uniq"
+            ),
+            models.UniqueConstraint(fields=["id", "household"], name="people_id_household_uniq"),
+        ]
+
+    def __str__(self):
+        return self.name

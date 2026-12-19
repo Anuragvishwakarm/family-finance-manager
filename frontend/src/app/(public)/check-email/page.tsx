@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { AuthShell } from "@/components/auth-shell";
-import { FullPageSpinner } from "@/components/full-page-spinner";
+import { FullPageSpinner } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { authApi } from "@/lib/api";
@@ -25,6 +25,11 @@ function CheckEmail() {
 
   return (
     <AuthShell
+      icon={
+        <span className="flex size-12 items-center justify-center rounded-full bg-accent text-primary">
+          <MailCheck className="size-6" aria-hidden />
+        </span>
+      }
       title="Check your email"
       subtitle={
         <>
@@ -33,12 +38,11 @@ function CheckEmail() {
         </>
       }
     >
-      <Card className="flex items-start gap-3 p-5 text-sm text-muted-foreground">
-        <MailCheck className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
+      <Card className="p-4 text-sm leading-relaxed text-muted-foreground sm:p-5">
         <p>Can&apos;t find it? Check your spam folder. In local development, every email lands in Mailpit at localhost:8025.</p>
       </Card>
       {email && (
-        <Button variant="outline" onClick={resend} disabled={busy || sent}>
+        <Button variant="outline" size="lg" onClick={resend} disabled={busy || sent}>
           {sent ? "Sent again" : busy ? "Sending…" : "Send the link again"}
         </Button>
       )}

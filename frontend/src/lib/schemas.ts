@@ -8,6 +8,7 @@ export const registerSchema = z.object({
   full_name: z.string().trim().min(1, "Please enter your name").max(150),
   email: z.email("Please enter a valid email address"),
   password: z.string().min(10, "Use at least 10 characters"),
+  accept_privacy: z.boolean().refine((v) => v, "Please read and accept the privacy notice"),
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
 
