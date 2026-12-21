@@ -39,7 +39,10 @@ function CheckEmail() {
       }
     >
       <Card className="p-4 text-sm leading-relaxed text-muted-foreground sm:p-5">
-        <p>Can&apos;t find it? Check your spam folder. In local development, every email lands in Mailpit at localhost:8025.</p>
+        <p>
+          Can&apos;t find it? Wait a minute, then check your spam or promotions folder.
+          {process.env.NODE_ENV !== "production" && " In local development, every email lands in Mailpit at localhost:8025."}
+        </p>
       </Card>
       {email && (
         <Button variant="outline" size="lg" onClick={resend} disabled={busy || sent}>
